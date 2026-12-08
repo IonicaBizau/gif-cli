@@ -56,7 +56,7 @@
 ## Installation
 
 
-This tool uses `image-to-ascii` as dependency–that means you have to [install GraphicsMagick first](https://github.com/IonicaBizau/image-to-ascii#installation). Then you can install `gif-cli`:
+Install `gif-cli` globally (no native dependencies or GraphicsMagick needed):
 
 ```sh
 $ npm i -g gif-cli
@@ -89,22 +89,23 @@ Here is an example how to use this package as library. To install it locally, as
 
 
 ```js
-// Dependencies
-var GifCli = require("gif-cli")
-  , CliFrames = require("cli-frames")
-  ;
+"use strict";
+
+const GifCli = require("gif-cli");
 
 // Convert the gif file into text frames
-GifCli(__dirname + "/nyantocat.gif", function (err, frames) {
-    if (err) { return Logger.log(err, "error"); }
+GifCli(__dirname + "/nyantocat.gif", { width: 60 }, (err, frames, delays) => {
+    if (err) { return console.error(err); }
 
     // Show the animation
-    var animation = new CliFrames();
-    animation.load(frames);
-    animation.start({
-        repeat: true
-      , delay: 50
-    });
+    process.stdout.write("\u001b[2J");
+    let current = 0;
+    const tick = () => {
+        process.stdout.write("\u001b[H" + frames[current]);
+        setTimeout(tick, delays[current]);
+        current = (current + 1) % frames.length;
+    };
+    tick();
 });
 ```
 

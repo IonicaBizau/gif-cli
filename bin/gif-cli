@@ -1,33 +1,64 @@
 #!/usr/bin/env node
+"use strict";
 
-// Dependencies
-var GifCli = require("../lib")
-  , CliFrames = require("cli-frames")
-  , Logger = require("bug-killer")
-  , IsThere = require("is-there")
-  ;
+const fs = require("fs")
+    , GifCli = require("../lib")
+    ;
 
-// Show some helpful output
-if (!process.argv[2]) {
-    return console.log("Usage: gif-cli some-image.gif");
+const input = process.argv[2];
+
+if (!input || input === "-h" || input === "--help") {
+    console.log("Usage: gif-cli some-image.gif");
+    process.exit(input ? 0 : 1);
 }
 
-// Check for existence
-if (!IsThere(process.argv[2])) {
-    return Logger.log(new Error("The input file doesn't exist."));
+if (!fs.existsSync(input)) {
+    console.error("Error: The input file doesn't exist.");
+    process.exit(1);
 }
 
-// Crunch the input
-Logger.log("Crunching the gif animation.");
-GifCli(process.argv[2], function (err, frames) {
+const out = process.stdout
+    , isTTY = Boolean(out.isTTY)
+    , env = process.env
+    , options = {
+        width: isTTY ? out.columns : 80
+        // Leave one row for the cursor
+      , height: isTTY ? out.rows - 1 : undefined
+      , trueColor: env.COLORTERM === "truecolor" || env.COLORTERM === "24bit"
+            || env.TERM_PROGRAM !== "Apple_Terminal"
+      }
+    ;
+
+GifCli(input, options, (err, frames, delays) => {
     if (err) {
-        return Logger.log(err, "error");
+        console.error("Error: " + err.message);
+        process.exit(1);
     }
 
-    var animation = new CliFrames();
-    animation.load(frames);
-    animation.start({
-        repeat: true
-      , delay: 50
-    });
+    // Not a terminal (or a still image): just print the first frame
+    if (!isTTY || frames.length === 1) {
+        out.write(frames[0] + "\n");
+        return;
+    }
+
+    const restore = () => {
+        // Show the cursor again and move below the animation
+        out.write("\u001b[0m\u001b[?25h\n");
+        process.exit(0);
+    };
+    process.on("SIGINT", restore);
+    process.on("SIGTERM", restore);
+
+    // Clear the screen and hide the cursor
+    out.write("\u001b[2J\u001b[?25l");
+
+    let current = 0;
+    const tick = () => {
+        // Move to the top-left corner and draw the frame over the old one
+        out.write("\u001b[H" + frames[current]);
+        const delay = delays[current];
+        current = (current + 1) % frames.length;
+        setTimeout(tick, delay);
+    };
+    tick();
 });
